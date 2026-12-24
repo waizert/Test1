@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Светлячок</title>
+<meta name="claude:search" content="Мобильная игра-выживалка в ночном лесу. Игрок водит светлячка пальцем, тот сам стреляет по врагам, собирает искры и выбирает усиления. Похоже на Vampire Survivors.">
+<style>
+:root{color-scheme:dark;--bg:#14213d;--ink:#f4f7ff;--glow:#ffe45e;--card:#26365f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:28px;background:#14213de6;text-align:center}
+h1{margin:0;font-size:2.4rem;color:var(--glow)}p{margin:0;line-height:1.5}
+button{font:600 1.05rem system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--glow);border-radius:14px;padding:16px}
+</style></head><body>
+<canvas id="c"></canvas><div id="menu"></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),menu=document.getElementById('menu');
+let W,H,p,foes,shots,gems,t,kills,last,run=false,drag=null,cool,spawn;
+let best=0;try{best=+localStorage.getItem('best')||0}catch(e){}
+function size(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const time=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function show(title,text,buttons){
+ menu.innerHTML='<h1>'+title+'</h1><p>'+text+'</p>';
+ buttons.forEach(([label,fn])=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;menu.append(b)});
+ menu.style.display='flex';run=false;drag=null}
+function resume(){menu.style.display='none';run=true;last=performance.now()}
+function start(){p={x:0,y:0,hp:100,max:100,speed:150,rate:.6,dmg:10,multi:1,magnet:60,xp:0,need:5,lvl:1,orbs:0};foes=[];shots=[];gems=[];t=kills=cool=spawn=0;resume()}
+const ups=[['Чаще стрелять',()=>p.rate*=.8],['Сильнее удар',()=>p.dmg+=6],['Ещё один выстрел',()=>p.multi++],['Быстрее лететь',()=>p.speed+=25],['Притягивать искры дальше',()=>p.magnet+=45],['Подлечиться и стать крепче',()=>{p.max+=20;p.hp=Math.min(p.max,p.hp+50)}],['Огонёк-защитник по кругу',()=>p.orbs++]];
+function levelUp(){p.xp-=p.need;p.lvl++;p.need=Math.round(p.need*1.3+2);
+ const pick=[...ups].sort(()=>Math.random()-.5).slice(0,3);
+ show('Уровень '+p.lvl,'Выбери усиление',pick.map(([n,f])=>[n,()=>{f();resume()}]))}
+c.onpointerdown=e=>drag={x:e.clientX,y:e.clientY,dx:0,dy:0};
+c.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y,l=Math.hypot(dx,dy),m=Math.max(l,40);drag.dx=dx/m;drag.dy=dy/m};
+c.onpointerup=c.onpointercancel=()=>drag=null;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function step(dt){
+ t+=dt;if(drag){p.x+=drag.dx*p.speed*dt;p.y+=drag.dy*p.speed*dt}
+ spawn-=dt;if(spawn<=0){spawn=Math.max(.15,1-t/150);const a=Math.random()*7,r=Math.hypot(W,H)/2+20,big=t>30&&Math.random()<.12,hp=(big?60:10)+t/4;
+  foes.push({x:p.x+Math.cos(a)*r,y:p.y+Math.sin(a)*r,hp,r:big?22:11,v:(big?40:60)+Math.min(t/4,60),big})}
+ cool-=dt;if(cool<=0&&foes.length){const f=foes.reduce((a,b)=>dist(p,a)<dist(p,b)?a:b),a=Math.atan2(f.y-p.y,f.x-p.x);
+  for(let i=0;i<p.multi;i++){const q=a+(i-(p.multi-1)/2)*.22;shots.push({x:p.x,y:p.y,vx:Math.cos(q)*380,vy:Math.sin(q)*380,life:1.2})}cool=p.rate}
+ for(const s of shots){s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt;const f=foes.find(f=>f.hp>0&&dist(s,f)<f.r+4);if(f){f.hp-=p.dmg;s.life=0}}
+ for(const f of foes){const a=Math.atan2(p.y-f.y,p.x-f.x);f.x+=Math.cos(a)*f.v*dt;f.y+=Math.sin(a)*f.v*dt;
+  if(dist(p,f)<f.r+10)p.hp-=(f.big?30:14)*dt;
+  for(let i=0;i<p.orbs;i++)if(dist(orb(i),f)<f.r+7)f.hp-=p.dmg*4*dt}
+ for(const f of foes)if(f.hp<=0){kills++;gems.push({x:f.x,y:f.y,v:f.big?5:1})}
+ foes=foes.filter(f=>f.hp>0);shots=shots.filter(s=>s.life>0);
+ for(const g of gems){const d=dist(p,g);if(d<p.magnet){g.x+=(p.x-g.x)*Math.min(1,dt*8);g.y+=(p.y-g.y)*Math.min(1,dt*8)}if(d<14){p.xp+=g.v;g.got=true}}
+ gems=gems.filter(g=>!g.got);
+ if(p.hp<=0){const record=t>best;if(record){best=t;try{localStorage.setItem('best',t)}catch(e){}}
+  show(record?'Новый рекорд!':'Погас…','Продержался '+time(t)+', побеждено врагов: '+kills+'. Рекорд: '+time(best),[['Ещё раз',start]])}
+ else if(p.xp>=p.need)levelUp()}
+function orb(i){const a=t*3+i*6.283/p.orbs;return{x:p.x+Math.cos(a)*48,y:p.y+Math.sin(a)*48}}
+function dot(o,r,col){x.fillStyle=col;x.beginPath();x.arc(o.x-p.x+W/2,o.y-p.y+H/2,r,0,7);x.fill()}
+function draw(){
+ x.clearRect(0,0,W,H);
+ x.fillStyle='#2c3f6b';for(let i=-((p.x%60)+60)%60;i<W;i+=60)for(let j=-((p.y%60)+60)%60;j<H;j+=60)x.fillRect(i,j,3,3);
+ gems.forEach(g=>dot(g,g.v>1?7:4,'#5ef2c2'));
+ foes.forEach(f=>{dot(f,f.r,f.big?'#b56bff':'#ff6b8b');dot({x:f.x-f.r/3,y:f.y-2},2,'#fff');dot({x:f.x+f.r/3,y:f.y-2},2,'#fff')});
+ shots.forEach(s=>dot(s,4,'#fff'));
+ for(let i=0;i<p.orbs;i++)dot(orb(i),7,'#ffa94d');
+ dot(p,22,'#ffe45e33');dot(p,10,'#ffe45e');
+ x.fillStyle='#0008';x.fillRect(12,12,W-24,8);x.fillRect(12,26,W-24,8);
+ x.fillStyle='#ff6b8b';x.fillRect(12,12,(W-24)*Math.max(0,p.hp/p.max),8);
+ x.fillStyle='#5ef2c2';x.fillRect(12,26,(W-24)*Math.min(1,p.xp/p.need),8);
+ x.fillStyle='#fff';x.font='600 16px system-ui';x.fillText(time(t)+'   уровень '+p.lvl,12,56)}
+function loop(now){if(run){const dt=Math.min(.05,(now-last)/1000);last=now;step(dt);draw()}requestAnimationFrame(loop)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)show('Пауза','Игра ждёт тебя',[['Продолжить',resume]])});
+show('Светлячок','Води пальцем по экрану, стреляет он сам. Собирай зелёные искры, бери усиления и продержись как можно дольше.',[['Играть',start]]);
+requestAnimationFrame(loop);
+</script></body></html>
